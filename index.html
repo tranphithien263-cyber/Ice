@@ -1,0 +1,128 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>FF AUTO MOD TOOL</title>
+    <!-- Thư viện JSZip để tạo file ZIP -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+    <style>
+        body { background:#0a0a0a; color:#00ffea; font-family:'Segoe UI', sans-serif; padding:20px; text-align:center; }
+        .box { max-width:500px; margin:auto; background:#111; border:2px solid #00ffea; padding:20px; border-radius:10px; box-shadow: 0 0 15px #00ffea80; }
+        input[type=file] { display: none; }
+        .btn { display:block; width:100%; background:#00ffea; color:#000; padding:15px; margin:10px 0; border-radius:5px; cursor:pointer; font-weight:bold; border:none; text-transform:uppercase;}
+        .btn:hover { background:#fff; }
+        select { width: 100%; padding:10px; margin:5px 0; background:#222; color:#fff; border:1px solid #00ffea; border-radius:5px; font-size:14px;}
+        #log { height:200px; background:#000; border:1px solid #333; padding:10px; overflow-y:auto; text-align:left; font-size:12px; color:#0f0; white-space:pre-wrap; margin-top:15px;}
+        .hidden { display: none; }
+    </style>
+</head>
+<body>
+    <div class="box">
+        <h2>🔫 FF AUTO MOD & ZIP TOOL</h2>
+        <p style="font-size:12px; color:#aaa;">Tự động tìm ID Skin và xuất file ZIP chuẩn đường dẫn</p>
+        
+        <label class="btn" for="fileInput" id="fileLabel">📁 CHỌN FILE GAME BUNDLES</label>
+        <input type="file" id="fileInput">
+        
+        <label style="text-align:left; display:block; font-size:12px; margin-top:10px;">Chọn Skin M1887 muốn Mod:</label>
+        <select id="skinSelect">
+            <option value="907102535">M1887 - One Punch Man</option>
+            <option value="907193502">M1887 - Sterling Conqueror</option>
+            <option value="907104807">M1887 - Sandstorm Shimmer</option>
+            <option value="907102937">M1887 - Golden Glare</option>
+            <option value="907199999">M1887 - Vũ Trụ (Cosmic) [Tự nhập ID nếu có]</option>
+        </select>
+        
+        <button class="btn" id="btnPatch" style="background:#ff0055; color:#fff;">🔍 QUÉT & PATCH FILE</button>
+        <button class="btn hidden" id="btnDownload" style="background:#00ff00; color:#000;">📥 TẢI FILE ZIP</button>
+        
+        <div id="log">// Hệ thống sẵn sàng...</div>
+    </div>
+
+    <script>
+        let fileBytes = null, fileName = "";
+        const logBox = document.getElementById('log');
+        function log(m) { logBox.innerHTML += "\n> " + m; logBox.scrollTop = logBox.scrollHeight; }
+
+        document.getElementById('fileInput').addEventListener('change', e => {
+            const f = e.target.files[0]; if(!f) return;
+            fileName = f.name;
+            document.getElementById('fileLabel').textContent = "✅ " + f.name;
+            const r = new FileReader();
+            r.onload = ev => { fileBytes = new Uint8Array(ev.target.result); log("✅ Load file thành công: " + f.name + " (" + fileBytes.length + " bytes)"); };
+            r.readAsArrayBuffer(f);
+        });
+
+        // Hàm chuyển số nguyên sang mảng byte (Little Endian)
+        function intToBytes(val) {
+            let b = new ArrayBuffer(4); let v = new DataView(b);
+            v.setUint32(0, parseInt(val), true); return new Uint8Array(b);
+        }
+
+        // Hàm tìm mảng byte
+        function findPattern(data, pattern) {
+            let pos = [];
+            outer: for(let i=0; i <= data.length - pattern.length; i++) {
+                for(let j=0; j < pattern.length; j++) {
+                    if(data[i+j] !== pattern[j]) continue outer;
+                }
+                pos.push(i);
+            }
+            return pos;
+        }
+
+        document.getElementById('btnPatch').addEventListener('click', async () => {
+            if(!fileBytes) return log("❌ Chưa chọn file!");
+            
+            const targetSkinId = parseInt(document.getElementById('skinSelect').value);
+            let newBytes = new Uint8Array(fileBytes);
+            let totalPatched = 0;
+
+            log("🤖 Bắt đầu quét Heuristic tìm ID súng gốc...");
+            
+            // Kỹ thuật Heuristic: Quét các cụm byte có dạng 0x90... (ID Skin)
+            // Quét mỗi 4 byte
+            for (let i = 0; i < newBytes.length - 4; i += 4) {
+                let val = new DataView(newBytes.buffer, i, 4).getUint32(0, true);
+                
+                // Nếu tìm thấy ID dạng số (từ 900000000 đến 909999999)
+                if (val >= 900000000 && val <= 909999999) {
+                    // Đổi thành ID skin đích
+                    let newBytesArr = intToBytes(targetSkinId);
+                    for(let k=0; k<4; k++) newBytes[i+k] = newBytesArr[k];
+                    totalPatched++;
+                }
+            }
+
+            if(totalPatched > 0) {
+                log(`✅ Đã tìm và thay thế ${totalPatched} ID Skin trong file!`);
+                
+                // Tạo file ZIP
+                log("📦 Đang đóng gói file ZIP...");
+                const zip = new JSZip();
+                const folderPath = "com.garena.ffvn/files/contentcache/Optional/Android/gamebundles/";
+                
+                // Nén file vào đúng đường dẫn
+                zip.file(folderPath + fileName, newBytes);
+                
+                // Tạo blob zip
+                const content = await zip.generateAsync({type:"blob"});
+                
+                document.getElementById('btnDownload').classList.remove('hidden');
+                document.getElementById('btnDownload').onclick = function() {
+                    const url = URL.createObjectURL(content);
+                    const a = document.createElement('a'); 
+                    a.href = url; 
+                    a.download = "Mod_" + fileName + ".zip"; 
+                    a.click();
+                };
+                log("✅ Đóng gói thành công! Bấm nút Tải File Zip.");
+                
+            } else {
+                log("❌ Không tìm thấy ID Skin chuẩn. Có thể file bị mã hóa.");
+            }
+        });
+    </script>
+</body>
+</html>
